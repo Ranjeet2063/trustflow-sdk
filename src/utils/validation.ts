@@ -42,10 +42,16 @@ export function isValidAddress(value: string): boolean {
 }
 
 export function isValidXLMAmount(value: string): boolean {
-  if (!XLM_AMOUNT_RE.test(value)) {
+  // Trim whitespace before validation to reject amounts with leading/trailing spaces
+  const trimmed = value.trim();
+  // Reject if the original had whitespace (don't silently accept and trim)
+  if (trimmed !== value) {
     return false;
   }
-  const n = parseFloat(value);
+  if (!XLM_AMOUNT_RE.test(trimmed)) {
+    return false;
+  }
+  const n = parseFloat(trimmed);
   return n > 0 && n <= 500_000_000;
 }
 

@@ -37,6 +37,26 @@ export const ContractIdSchema = z
 /** Validates a positive amount denominated in stroops (1 XLM = 10,000,000 stroops). */
 export const StroopsSchema = z.bigint().positive('Amount must be positive');
 
+/**
+ * Validates a human-readable XLM amount string.
+ * Rejects amounts with leading/trailing whitespace to prevent silent failures
+ * in downstream BigInt parsing (#808).
+ */
+export const XLMAmountSchema = z
+  .string()
+  .trim()
+  .regex(
+    /^\d+(\.\d{1,7})?$/,
+    'Amount must be a positive number with up to 7 decimal places'
+  )
+  .refine(
+    (val) => {
+      const n = parseFloat(val);
+      return n > 0 && n <= 500_000_000;
+    },
+    { message: 'Amount must be positive and not exceed 500,000,000 XLM' }
+  );
+
 /** Validates a supported TrustFlow network name. */
 export const NetworkSchema = z.enum(['MAINNET', 'TESTNET', 'FUTURENET', 'LOCALNET']);
 
@@ -46,6 +66,28 @@ export const CidSchema = z.string().refine(isValidCid, {
 });
 
 // ── Escrow ────────────────────────────────────────────────────────────────────
+
+/**
+ * Validates EscrowParams with string amount field.
+ * Ensures amountXLM has no leading/trailing whitespace (#808).
+ */
+export const EscrowParamsSchema = z.object({
+  depositor: StellarAddressSchema,
+  beneficiary: StellarAddressSchema,
+  amountXLM: XLMAmountSchema,
+  tokenAddress: StellarAddressSchema.optional(),
+  deadlineBlocks: z.number().int().positive().optional(),
+  arbitrator: StellarAddressSchema.optional(),
+  milestones: z
+    .array(
+      z.object({
+        amount: z.bigint().positive(),
+        description: z.string().optional(),
+        deadline: z.union([z.date(), z.number(), z.string()]).optional(),
+      })
+    )
+    .optional(),
+});
 
 /** Validates the input to `escrow.create()`. */
 export const CreateEscrowSchema = z.object({
@@ -205,6 +247,7 @@ export const ClientConfigSchema = z.object({
 
 // ── Inferred types ────────────────────────────────────────────────────────────
 
+export type EscrowParamsInput = z.infer<typeof EscrowParamsSchema>;
 export type CreateEscrowInput = z.infer<typeof CreateEscrowSchema>;
 export type ReleaseEscrowInput = z.infer<typeof ReleaseEscrowSchema>;
 export type DisputeEscrowInput = z.infer<typeof DisputeEscrowSchema>;
