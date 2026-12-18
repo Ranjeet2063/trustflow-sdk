@@ -11,6 +11,8 @@ module.exports = {
   setupFiles: ['<rootDir>/tests/support/globals.ts'],
   setupFilesAfterEnv: ['<rootDir>/tests/support/scval-matchers.ts'],
   collectCoverageFrom: ['src/**/*.ts', '!src/**/*.d.ts'],
+  // Ensure node subpath is not accidentally excluded from coverage (#795)
+  coveragePathIgnorePatterns: ['/node_modules/', '/dist/'],
   coverageReporters: ['text-summary', 'lcov', 'json-summary'],
   // Floor set just under the measured baseline (61.5% statements, 50.5% branches, 59.5% functions, 61.6% lines); ratchet towards 60 (see CONTRIBUTING.md).
   coverageThreshold: { global: { branches: 50, functions: 59, lines: 60, statements: 60 } },
