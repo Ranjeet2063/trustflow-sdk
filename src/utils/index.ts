@@ -12,6 +12,7 @@ export * from './timezone';
 export * from './request-validation';
 export * from './connection-pool';
 export * from './circuit-breaker';
+export * from './debounce';
 export { TrustFlowError } from '../errors';
 
 export * from './version';

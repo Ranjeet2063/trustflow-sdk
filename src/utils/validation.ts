@@ -55,6 +55,50 @@ export function assertStellarAddress(value: string, field = 'address'): void {
   }
 }
 
+/**
+ * Validates that a StrKey is specifically a plain account public key (G...).
+ * 
+ * This is stricter than generic StrKey validation: it rejects muxed accounts (M...)
+ * and contract addresses (C...) that would pass a generic decode check but are
+ * structurally different from plain account keys.
+ *
+ * @param value - String to validate as a plain account public key
+ * @param field - Field name for error messages (default: 'publicKey')
+ * @throws {TrustFlowError} If the value is not a valid plain account public key
+ *
+ * @example
+ * ```ts
+ * assertValidPublicKey('GABC...'); // passes
+ * assertValidPublicKey('MA7Q...'); // throws - muxed account
+ * assertValidPublicKey('CABC...'); // throws - contract address
+ * assertValidPublicKey('invalid'); // throws - invalid format
+ * ```
+ */
+export function assertValidPublicKey(value: string, field = 'publicKey'): void {
+  // Check if it's a valid G... address (plain account public key)
+  if (!isValidStellarAddress(value)) {
+    // Check if it might be a muxed account or contract (common mistake)
+    if (typeof value === 'string') {
+      if (value.startsWith('M')) {
+        throw TrustFlowError.validation(
+          field,
+          `${field} must be a plain account address (G...), got muxed account address (M...): ${value}`,
+        );
+      }
+      if (value.startsWith('C')) {
+        throw TrustFlowError.validation(
+          field,
+          `${field} must be a plain account address (G...), got contract address (C...): ${value}`,
+        );
+      }
+    }
+    throw TrustFlowError.validation(
+      field,
+      `Invalid plain account public key for "${field}": ${value}`,
+    );
+  }
+}
+
 export function xlmToStroops(xlm: string | number): bigint {
   return toBaseUnits(typeof xlm === 'string' ? xlm : String(xlm), 7);
 }
