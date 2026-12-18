@@ -349,3 +349,68 @@ export function formatDuration(ms: number, compact = false): string {
   }
   return parts.join(' ') || '0s';
 }
+
+/**
+ * Average Stellar ledger close time in seconds.
+ * Stellar targets ~5 seconds per ledger on average.
+ * 
+ * @see https://developers.stellar.org/docs/learn/fundamentals/stellar-data-structures/ledgers
+ */
+export const AVERAGE_LEDGER_TIME_SECONDS = 5;
+
+/**
+ * Converts a ledger-count duration into a human-readable time estimate.
+ * 
+ * Uses Stellar's average ledger close time (~5 seconds) to estimate
+ * the real-world duration. The result is approximate since actual ledger
+ * close times vary.
+ *
+ * @param ledgerCount - Number of ledgers (e.g. escrow duration in blocks)
+ * @returns Human-readable duration string (e.g., "~1 day", "~3 hours")
+ * 
+ * @example
+ * ```ts
+ * formatLedgerDuration(17280);  // '~1 day' (17280 ledgers * 5s ≈ 1 day)
+ * formatLedgerDuration(720);    // '~1 hour' (720 ledgers * 5s = 1 hour)
+ * formatLedgerDuration(12);     // '~1 minute' (12 ledgers * 5s = 1 minute)
+ * formatLedgerDuration(100000); // '~5 days' (100000 ledgers * 5s ≈ 5.8 days)
+ * ```
+ */
+export function formatLedgerDuration(ledgerCount: number): string {
+  if (!Number.isInteger(ledgerCount) || ledgerCount < 0) {
+    throw TrustFlowError.validation(
+      'ledgerCount',
+      `Ledger count must be a non-negative integer, got ${ledgerCount}`,
+    );
+  }
+
+  const totalSeconds = ledgerCount * AVERAGE_LEDGER_TIME_SECONDS;
+  
+  if (totalSeconds < 60) {
+    return totalSeconds === 1 ? '~1 second' : `~${totalSeconds} seconds`;
+  }
+
+  const minutes = Math.floor(totalSeconds / 60);
+  if (minutes < 60) {
+    return minutes === 1 ? '~1 minute' : `~${minutes} minutes`;
+  }
+
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) {
+    return hours === 1 ? '~1 hour' : `~${hours} hours`;
+  }
+
+  const days = Math.floor(hours / 24);
+  if (days < 7) {
+    return days === 1 ? '~1 day' : `~${days} days`;
+  }
+
+  const weeks = Math.floor(days / 7);
+  if (weeks < 4) {
+    return weeks === 1 ? '~1 week' : `~${weeks} weeks`;
+  }
+
+  const months = Math.floor(days / 30);
+  return months === 1 ? '~1 month' : `~${months} months`;
+}
+
