@@ -172,7 +172,11 @@ export async function retry<T>(
  * exponential and capped. Jitter is applied by {@link retry} itself (see
  * {@link RetryOptions.jitter}), so this returns the un-jittered schedule.
  *
- * @param baseDelayMs - Delay before the second attempt
+ * **Important**: The `attempt` parameter must be 1-indexed (1 for the first retry,
+ * 2 for the second, etc.). Using 0-indexed attempts will produce incorrect delays:
+ * `2 ** (0 - 1) = 2 ** -1 = 0.5`, resulting in near-zero delay on the first retry.
+ *
+ * @param baseDelayMs - Delay before the second attempt (first retry gets `baseDelayMs * 1`)
  * @param maxDelayMs - Upper bound applied to any single delay
  * @returns A delay strategy compatible with {@link RetryOptions.delayMs}
  */
@@ -180,7 +184,11 @@ export function cappedExponentialBackoff(
   baseDelayMs: number,
   maxDelayMs: number,
 ): (attempt: number) => number {
-  return (attempt: number) => Math.min(baseDelayMs * 2 ** (attempt - 1), maxDelayMs);
+  return (attempt: number) => {
+    // Ensure attempt is at least 1 to prevent negative exponents
+    const safeAttempt = Math.max(1, attempt);
+    return Math.min(baseDelayMs * 2 ** (safeAttempt - 1), maxDelayMs);
+  };
 }
 
 /**
