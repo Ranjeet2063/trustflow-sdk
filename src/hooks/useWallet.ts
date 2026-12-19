@@ -74,6 +74,10 @@ export function useWallet() {
   }, [connect]);
 
   const disconnect = useCallback(async () => {
+    // Bump the call ID so any in-flight connect() promise that settles after
+    // this point fails its isCurrent() check and no longer touches state,
+    // preventing the connecting/loading flag from getting stuck true (#1001).
+    callIdRef.current++;
     try {
       await disconnectWallet();
     } finally {
@@ -84,6 +88,7 @@ export function useWallet() {
       clearAllSessions();
       if (mountedRef.current) {
         setWallet(null);
+        setLoading(false);
         setError(null);
         setIsRejected(false);
       }
