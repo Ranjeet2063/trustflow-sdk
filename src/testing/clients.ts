@@ -34,9 +34,13 @@ import type {
 import type { EnvironmentReport } from '../utils/environment';
 import type { ApiRetryConfig } from '../utils/http';
 import { SDKLogger } from '../utils/logger';
-import { buildMockEscrowState, createMockHorizonServer, createMockSorobanServer } from './index';
+import {
+  buildMockEscrowState,
+  createMockHorizonServer,
+  createMockSorobanServer,
+  resolveTestContractId,
+} from './index';
 
-const DEFAULT_CONTRACT_ID = 'CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABSC4';
 const DEFAULT_PUBLIC_KEY = 'GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF';
 const DEFAULT_TX_HASH = 'a'.repeat(64);
 
@@ -137,7 +141,8 @@ export function createMockTrustFlowClient(
     get network(): Network {
       return currentNetwork;
     },
-    contractId: overrides?.contractId ?? DEFAULT_CONTRACT_ID,
+    contractId: overrides?.contractId ?? resolveTestContractId(),
+    storageAdapter: overrides?.storageAdapter,
     get rpcUrl(): string {
       return currentRpcUrl;
     },

@@ -138,10 +138,15 @@ export function nativeContractId(): string {
   return Asset.native().contractId(E2E.passphrase);
 }
 
-/** Client wired to the network under test and the native Stellar Asset Contract. */
+/** Client wired to the network under test and the configured (or native) Stellar Asset Contract. */
 export function createE2EClient(): TrustFlowClient {
+  const contractId =
+    process.env.E2E_CONTRACT_ID?.trim() ||
+    process.env.TRUSTFLOW_TEST_CONTRACT_ID?.trim() ||
+    process.env.TRUSTFLOW_CONTRACT_ID?.trim() ||
+    nativeContractId();
   return new TrustFlowClient({
-    contractId: nativeContractId(),
+    contractId,
     network: 'TESTNET',
     rpcUrl: E2E.rpcUrl,
   });
