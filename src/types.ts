@@ -4,6 +4,7 @@ import type { AddAccountInput } from './accounts/types';
 import type { LogLevel, Logger } from './utils/logger';
 import type { Horizon, rpc } from '@stellar/stellar-sdk';
 import type { StellarNetwork } from './stellar/network';
+import type { StorageAdapter } from './auth/session';
 
 export type Network = StellarNetwork;
 
@@ -84,6 +85,13 @@ export interface ClientConfig {
   horizonServer?: Horizon.Server;
   /** Logging configuration for the SDK client. */
   logging?: LoggingConfig;
+  /**
+   * Optional custom storage adapter for session persistence (e.g. a React
+   * Native `AsyncStorage` wrapper or Node file-backed store). When omitted,
+   * the SDK defaults to `localStorage` in browsers and an in-memory store in
+   * non-browser runtimes.
+   */
+  storageAdapter?: StorageAdapter;
 }
 
 /** Status of an escrow contract. */

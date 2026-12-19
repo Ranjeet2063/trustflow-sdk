@@ -201,6 +201,7 @@ export const ClientConfigSchema = z.object({
       logger: z.any().optional(),
     })
     .optional(),
+  storageAdapter: z.any().optional(),
 });
 
 // ── Inferred types ────────────────────────────────────────────────────────────

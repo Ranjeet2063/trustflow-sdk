@@ -316,4 +316,39 @@ describe('LocalStorageAdapter QuotaExceededError handling (#787)', () => {
     clearSession();
     expect(loadSession()).toBeNull();
   });
+
+  it('wires custom StorageAdapter passed via TrustFlowClient ClientConfig (Issue #790)', async () => {
+    const { TrustFlowClient } = await import('../src/client');
+    const { ClientConfigSchema } = await import('../src/schemas');
+    const store = new Map<string, string>();
+    const customAdapter: StorageAdapter = {
+      isAvailable: () => true,
+      get: (k) => store.get(k) ?? null,
+      set: (k, v) => {
+        store.set(k, v);
+      },
+      remove: (k) => {
+        store.delete(k);
+      },
+    };
+
+    const parsed = ClientConfigSchema.parse({
+      contractId: 'CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABSC4',
+      storageAdapter: customAdapter,
+    });
+    expect(parsed.storageAdapter).toBe(customAdapter);
+
+    const client = new TrustFlowClient({
+      contractId: 'CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABSC4',
+      storageAdapter: customAdapter,
+    });
+    expect(client.storageAdapter).toBe(customAdapter);
+
+    saveSession('rn-tok', 'GRN', Date.now() + 60_000);
+    expect(store.get('trustflow_token')).toBe('rn-tok');
+    expect(loadSession()?.token).toBe('rn-tok');
+
+    clearSession();
+    expect(store.has('trustflow_token')).toBe(false);
+  });
 });

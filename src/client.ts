@@ -30,7 +30,14 @@ import {
   detectFeatures,
   type EnvironmentReport,
 } from './utils/environment';
-import { clearSession, loadSession, saveSession, type Session } from './auth/session';
+import {
+  clearSession,
+  configureSessionStorage,
+  loadSession,
+  saveSession,
+  type Session,
+  type StorageAdapter,
+} from './auth/session';
 import type { ApiRetryConfig } from './utils/http';
 
 /** Default TTL for opt-in Horizon balance caching. */
@@ -140,6 +147,8 @@ export class TrustFlowClient {
   readonly storage: IPFSStorage;
   /** Every account this client can act as. See {@link TrustFlowClient.useAccount}. */
   readonly accounts: AccountManager;
+  /** Optional custom storage adapter configured for session persistence. */
+  readonly storageAdapter?: StorageAdapter;
   /**
    * Retry budget applied to every Horizon / Soroban RPC call. Reused as-is for
    * the backend and IPFS HTTP helpers, so one block configures the whole client.
@@ -204,6 +213,10 @@ export class TrustFlowClient {
       throw new TrustFlowError(`Unsupported network: ${String(this._network)}`, 'INVALID_CONFIG');
     }
     this.contractId = config.contractId;
+    if (config.storageAdapter) {
+      this.storageAdapter = config.storageAdapter;
+      configureSessionStorage(config.storageAdapter);
+    }
     this._rpcUrl = config.rpcUrl ?? SOROBAN_RPC_URLS[this.network];
     this._horizonUrl = config.horizonUrl ?? HORIZON_URLS[this.network];
     this._networkPassphrase = config.networkPassphrase ?? NETWORK_PASSPHRASES[this.network];
