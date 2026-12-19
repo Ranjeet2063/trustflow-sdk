@@ -365,4 +365,43 @@ describe("Type-safe client mocks (#796)", () => {
       expect(customVote).toHaveBeenCalledTimes(1);
     });
   });
+
+  describe("resolveTestContractId (Issue #792)", () => {
+    it("resolves contract ID from env vars in priority order and falls back to default", async () => {
+      const { DEFAULT_TEST_CONTRACT_ID, resolveTestContractId } = await import("../src/testing/index");
+
+      expect(resolveTestContractId({})).toBe(DEFAULT_TEST_CONTRACT_ID);
+      expect(resolveTestContractId({ E2E_CONTRACT_ID: "  CE2E123  " })).toBe("CE2E123");
+      expect(
+        resolveTestContractId({
+          TRUSTFLOW_CONTRACT_ID: "CTEST456",
+          E2E_CONTRACT_ID: "CE2E123",
+        }),
+      ).toBe("CTEST456");
+      expect(
+        resolveTestContractId({
+          TRUSTFLOW_TEST_CONTRACT_ID: "CPREF789",
+          TRUSTFLOW_CONTRACT_ID: "CTEST456",
+          E2E_CONTRACT_ID: "CE2E123",
+        }),
+      ).toBe("CPREF789");
+    });
+
+    it("createMockTrustFlowClient picks up TRUSTFLOW_TEST_CONTRACT_ID when no override is passed", () => {
+      const prev = process.env.TRUSTFLOW_TEST_CONTRACT_ID;
+      process.env.TRUSTFLOW_TEST_CONTRACT_ID = "CBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBABSC4";
+      try {
+        const client = createMockTrustFlowClient();
+        expect(client.contractId).toBe(
+          "CBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBABSC4",
+        );
+      } finally {
+        if (prev === undefined) {
+          delete process.env.TRUSTFLOW_TEST_CONTRACT_ID;
+        } else {
+          process.env.TRUSTFLOW_TEST_CONTRACT_ID = prev;
+        }
+      }
+    });
+  });
 });
