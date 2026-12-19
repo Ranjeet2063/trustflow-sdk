@@ -42,16 +42,66 @@ export function isValidAddress(value: string): boolean {
 }
 
 export function isValidXLMAmount(value: string): boolean {
-  if (!XLM_AMOUNT_RE.test(value)) {
+  // Trim whitespace before validation to reject amounts with leading/trailing spaces
+  const trimmed = value.trim();
+  // Reject if the original had whitespace (don't silently accept and trim)
+  if (trimmed !== value) {
     return false;
   }
-  const n = parseFloat(value);
+  if (!XLM_AMOUNT_RE.test(trimmed)) {
+    return false;
+  }
+  const n = parseFloat(trimmed);
   return n > 0 && n <= 500_000_000;
 }
 
 export function assertStellarAddress(value: string, field = 'address'): void {
   if (!isValidStellarAddress(value)) {
     throw TrustFlowError.validation(field, `Invalid Stellar address for "${field}": ${value}`);
+  }
+}
+
+/**
+ * Validates that a StrKey is specifically a plain account public key (G...).
+ * 
+ * This is stricter than generic StrKey validation: it rejects muxed accounts (M...)
+ * and contract addresses (C...) that would pass a generic decode check but are
+ * structurally different from plain account keys.
+ *
+ * @param value - String to validate as a plain account public key
+ * @param field - Field name for error messages (default: 'publicKey')
+ * @throws {TrustFlowError} If the value is not a valid plain account public key
+ *
+ * @example
+ * ```ts
+ * assertValidPublicKey('GABC...'); // passes
+ * assertValidPublicKey('MA7Q...'); // throws - muxed account
+ * assertValidPublicKey('CABC...'); // throws - contract address
+ * assertValidPublicKey('invalid'); // throws - invalid format
+ * ```
+ */
+export function assertValidPublicKey(value: string, field = 'publicKey'): void {
+  // Check if it's a valid G... address (plain account public key)
+  if (!isValidStellarAddress(value)) {
+    // Check if it might be a muxed account or contract (common mistake)
+    if (typeof value === 'string') {
+      if (value.startsWith('M')) {
+        throw TrustFlowError.validation(
+          field,
+          `${field} must be a plain account address (G...), got muxed account address (M...): ${value}`,
+        );
+      }
+      if (value.startsWith('C')) {
+        throw TrustFlowError.validation(
+          field,
+          `${field} must be a plain account address (G...), got contract address (C...): ${value}`,
+        );
+      }
+    }
+    throw TrustFlowError.validation(
+      field,
+      `Invalid plain account public key for "${field}": ${value}`,
+    );
   }
 }
 

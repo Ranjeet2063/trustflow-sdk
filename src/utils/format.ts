@@ -143,23 +143,34 @@ export function parseAmount(xlm: string | number, decimals = 7): bigint {
 }
 
 /**
- * Formats an amount in stroops as a plain decimal XLM string.
- * Alias for {@link stroopsToXLM} for semantic clarity.
- *
- * The result is a numeric string only: it carries no unit label, so append
- * `' XLM'` yourself if you want one.
- *
+ * Formats an amount in stroops as a localized decimal string.
+ * 
  * @param stroops - Amount in stroops
- * @returns Decimal XLM amount with up to 7 decimal places, trailing zeros removed
+ * @param options - Formatting options
+ * @param options.locale - BCP 47 locale tag for number formatting (default: 'en-US')
+ * @param options.decimals - Maximum decimal places to display (default: 7)
+ * @returns Decimal amount formatted according to locale
  *
  * @example
  * ```ts
- * formatAmount(10_000_000n); // '1'
- * formatAmount(1_500_000n);  // '0.15'
+ * formatAmount(10_000_000n);                    // '1' (en-US)
+ * formatAmount(1_234_567n, { locale: 'de-DE' }); // '0,1234567' (German)
+ * formatAmount(1_500_000n, { locale: 'fr-FR' }); // '0,15' (French)
  * ```
  */
-export function formatAmount(stroops: bigint | number | string): string {
-  return stroopsToXLM(stroops);
+export function formatAmount(
+  stroops: bigint | number | string,
+  options: { locale?: string; decimals?: number } = {},
+): string {
+  const { locale = 'en-US', decimals = 7 } = options;
+  const xlmString = stroopsToXLM(stroops);
+  const number = parseFloat(xlmString);
+  
+  return new Intl.NumberFormat(locale, {
+    minimumFractionDigits: 0,
+    maximumFractionDigits: decimals,
+    useGrouping: true,
+  }).format(number);
 }
 
 /** Stellar amounts carry at most 7 fraction digits (1 stroop = 0.0000001 XLM). */
@@ -349,3 +360,68 @@ export function formatDuration(ms: number, compact = false): string {
   }
   return parts.join(' ') || '0s';
 }
+
+/**
+ * Average Stellar ledger close time in seconds.
+ * Stellar targets ~5 seconds per ledger on average.
+ * 
+ * @see https://developers.stellar.org/docs/learn/fundamentals/stellar-data-structures/ledgers
+ */
+export const AVERAGE_LEDGER_TIME_SECONDS = 5;
+
+/**
+ * Converts a ledger-count duration into a human-readable time estimate.
+ * 
+ * Uses Stellar's average ledger close time (~5 seconds) to estimate
+ * the real-world duration. The result is approximate since actual ledger
+ * close times vary.
+ *
+ * @param ledgerCount - Number of ledgers (e.g. escrow duration in blocks)
+ * @returns Human-readable duration string (e.g., "~1 day", "~3 hours")
+ * 
+ * @example
+ * ```ts
+ * formatLedgerDuration(17280);  // '~1 day' (17280 ledgers * 5s ≈ 1 day)
+ * formatLedgerDuration(720);    // '~1 hour' (720 ledgers * 5s = 1 hour)
+ * formatLedgerDuration(12);     // '~1 minute' (12 ledgers * 5s = 1 minute)
+ * formatLedgerDuration(100000); // '~5 days' (100000 ledgers * 5s ≈ 5.8 days)
+ * ```
+ */
+export function formatLedgerDuration(ledgerCount: number): string {
+  if (!Number.isInteger(ledgerCount) || ledgerCount < 0) {
+    throw TrustFlowError.validation(
+      'ledgerCount',
+      `Ledger count must be a non-negative integer, got ${ledgerCount}`,
+    );
+  }
+
+  const totalSeconds = ledgerCount * AVERAGE_LEDGER_TIME_SECONDS;
+  
+  if (totalSeconds < 60) {
+    return totalSeconds === 1 ? '~1 second' : `~${totalSeconds} seconds`;
+  }
+
+  const minutes = Math.floor(totalSeconds / 60);
+  if (minutes < 60) {
+    return minutes === 1 ? '~1 minute' : `~${minutes} minutes`;
+  }
+
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) {
+    return hours === 1 ? '~1 hour' : `~${hours} hours`;
+  }
+
+  const days = Math.floor(hours / 24);
+  if (days < 7) {
+    return days === 1 ? '~1 day' : `~${days} days`;
+  }
+
+  const weeks = Math.floor(days / 7);
+  if (weeks < 4) {
+    return weeks === 1 ? '~1 week' : `~${weeks} weeks`;
+  }
+
+  const months = Math.floor(days / 30);
+  return months === 1 ? '~1 month' : `~${months} months`;
+}
+
