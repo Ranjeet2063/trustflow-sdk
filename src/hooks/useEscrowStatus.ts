@@ -50,6 +50,12 @@ export function useEscrowStatus(
   const mountedRef = useRef(true);
   // Incremented on each effect run so stale async callbacks can self-cancel.
   const fetchGenRef = useRef(0);
+  // Hold the latest pollIntervalMs in a ref so the subscription effect does not
+  // need it in its dependency array. A caller that constructs a new options
+  // object on every render (a common pattern) therefore never re-triggers the
+  // effect and causes a spurious re-fetch (#1002).
+  const pollIntervalMsRef = useRef(pollIntervalMs);
+  pollIntervalMsRef.current = pollIntervalMs;
 
   // Stable refetch: fetches the current state without triggering a re-subscription.
   const refetch = useCallback(async () => {
@@ -115,7 +121,7 @@ export function useEscrowStatus(
       // Subscribe for incremental event-driven updates after the initial fetch.
       if (!mountedRef.current || gen !== fetchGenRef.current) return;
       unsubscribe = client.subscribe(
-        { escrowId, pollIntervalMs },
+        { escrowId, pollIntervalMs: pollIntervalMsRef.current },
         (_event) => {
           if (!mountedRef.current) return;
           // Each event means the escrow state may have changed: re-fetch the
@@ -135,7 +141,7 @@ export function useEscrowStatus(
       unsubscribe?.();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [client, escrowId, pollIntervalMs]);
+  }, [client, escrowId]);
 
   return { escrow, loading, error, refetch };
 }
