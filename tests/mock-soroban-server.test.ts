@@ -249,4 +249,45 @@ describe('Offline Mock Soroban RPC Server Provider (Issue #381)', () => {
       expect((result as any).amount).toBe(100_000_000n);
     });
   });
+
+  describe('Configurable artificial latency and jitter (Issue #793)', () => {
+    it('applies base latencyMs plus deterministic jitterFn offset and allows interleaving', async () => {
+      // First call gets high jitter (0.9 -> ~45ms), second call gets low jitter (0.0 -> 0ms),
+      // so the second concurrent request resolves before the first.
+      const samples = [0.9, 0.0];
+      let idx = 0;
+      const mockRpc = createMockSorobanServer({
+        latencyMs: 5,
+        jitterMs: 50,
+        jitterFn: () => samples[idx++] ?? 0,
+      });
+
+      const order: string[] = [];
+      await Promise.all([
+        mockRpc.getHealth().then(() => order.push('first')),
+        mockRpc.getLatestLedger().then(() => order.push('second')),
+      ]);
+
+      expect(order).toEqual(['second', 'first']);
+    });
+
+    it('supports updating latency and jitter dynamically via setLatency and setJitter', async () => {
+      const mockRpc = createMockSorobanServer({
+        latencyMs: 0,
+        jitterMs: 0,
+        jitterFn: () => 0.5,
+      });
+
+      mockRpc.setLatency(10, 20);
+      const start = Date.now();
+      await mockRpc.getHealth();
+      const elapsed = Date.now() - start;
+      // 10 + floor(0.5 * 21) = 20ms (allow 1-2ms timer slack)
+      expect(elapsed).toBeGreaterThanOrEqual(15);
+
+      mockRpc.setJitter(0);
+      mockRpc.setLatency(0);
+      await expect(mockRpc.getHealth()).resolves.toEqual({ status: 'healthy' });
+    });
+  });
 });

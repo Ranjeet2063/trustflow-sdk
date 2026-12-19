@@ -54,6 +54,30 @@ declare global {
   }
 }
 
+/** Default fallback contract ID used by offline mock fixtures when no env override is set. */
+export const DEFAULT_TEST_CONTRACT_ID = 'CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABSC4';
+
+/** Environment variables checked (in priority order) by {@link resolveTestContractId}. */
+export const TEST_CONTRACT_ID_ENV_VARS = [
+  'TRUSTFLOW_TEST_CONTRACT_ID',
+  'TRUSTFLOW_CONTRACT_ID',
+  'E2E_CONTRACT_ID',
+] as const;
+
+/**
+ * Resolves the contract ID for shared test fixtures from environment variables,
+ * falling back to {@link DEFAULT_TEST_CONTRACT_ID} when none is configured (#792).
+ */
+export function resolveTestContractId(
+  env: Record<string, string | undefined> = typeof process !== 'undefined' ? process.env : {},
+): string {
+  for (const key of TEST_CONTRACT_ID_ENV_VARS) {
+    const val = env[key]?.trim();
+    if (val) return val;
+  }
+  return DEFAULT_TEST_CONTRACT_ID;
+}
+
 /** Configuration options for `createMockHorizonServer`. */
 export interface MockHorizonServerOptions {
   balanceXLM?: string;
@@ -147,6 +171,10 @@ export interface MockSorobanServerOptions {
   returnValue?: unknown;
   /** Simulated network latency in milliseconds for all RPC requests */
   latencyMs?: number;
+  /** Maximum random artificial jitter in milliseconds added to `latencyMs` (#793). */
+  jitterMs?: number;
+  /** Optional RNG returning `[0, 1)` for deterministic jitter in tests (defaults to `Math.random`). */
+  jitterFn?: () => number;
   /** Network or transport error to throw on RPC requests */
   error?: Error | string | null;
   /** Soroban simulation error message (triggers rpc.Api.isSimulationError) */
@@ -177,7 +205,8 @@ export interface MockSorobanServer {
   getLedgerEntries: (...keys: any[]) => Promise<any>;
   getHealth: () => Promise<any>;
   getNetwork: () => Promise<any>;
-  setLatency: (latencyMs: number) => void;
+  setLatency: (latencyMs: number, jitterMs?: number) => void;
+  setJitter: (jitterMs: number) => void;
   setError: (error: Error | string | null) => void;
   clearError: () => void;
   setSimulationError: (error: string | null) => void;
@@ -269,6 +298,8 @@ export function createMockSorobanServer(options: MockSorobanServerOptions = {}):
   let currentMemBytes = options.memBytes ?? '20000';
   let currentTxStatus = options.txStatus ?? 'SUCCESS';
   let currentLatencyMs = options.latencyMs ?? 0;
+  let currentJitterMs = options.jitterMs ?? 0;
+  const rng = options.jitterFn ?? Math.random;
   let currentError: Error | string | null = options.error ?? null;
   let currentSimulationError: string | null = options.simulationError ?? null;
   let currentLatestLedger = options.latestLedger ?? 1000;
@@ -302,8 +333,10 @@ export function createMockSorobanServer(options: MockSorobanServerOptions = {}):
   }
 
   const applyLatency = async () => {
-    if (currentLatencyMs > 0) {
-      await new Promise((resolve) => setTimeout(resolve, currentLatencyMs));
+    const jitter = currentJitterMs > 0 ? Math.floor(rng() * (currentJitterMs + 1)) : 0;
+    const delay = Math.max(0, currentLatencyMs + jitter);
+    if (delay > 0) {
+      await new Promise((resolve) => setTimeout(resolve, delay));
     }
   };
 
@@ -453,8 +486,15 @@ export function createMockSorobanServer(options: MockSorobanServerOptions = {}):
       };
     },
 
-    setLatency: (latencyMs: number) => {
-      currentLatencyMs = latencyMs;
+    setLatency: (latencyMs: number, jitterMs?: number) => {
+      currentLatencyMs = Math.max(0, latencyMs);
+      if (jitterMs !== undefined) {
+        currentJitterMs = Math.max(0, jitterMs);
+      }
+    },
+
+    setJitter: (jitterMs: number) => {
+      currentJitterMs = Math.max(0, jitterMs);
     },
 
     setError: (error: Error | string | null) => {
