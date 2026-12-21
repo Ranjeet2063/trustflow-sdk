@@ -632,9 +632,12 @@ export class TrustFlowClient {
           // A nonexistent contract returns a specific "Contract not found" error
           if (rpc.Api.isSimulationError(simulation)) {
             // Check if it's a "contract not found" error vs other errors
-            contractExists = !simulation.error?.includes('Contract') && 
-                            !simulation.error?.includes('not found') &&
-                            !simulation.error?.includes('does not exist');
+            // (e.g. "Function not found" means the contract exists but the method doesn't)
+            const errorLower = simulation.error?.toLowerCase() ?? '';
+            const isContractNotFound =
+              errorLower.includes('contract') &&
+              (errorLower.includes('not found') || errorLower.includes('does not exist'));
+            contractExists = !isContractNotFound;
           } else {
             // Success or restore needed means contract exists
             contractExists = true;
