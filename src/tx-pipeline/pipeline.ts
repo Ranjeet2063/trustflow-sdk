@@ -94,6 +94,24 @@ function wrapperInclusiveBaseFee(tx: Transaction): bigint {
   const rate = ceilStroops(required > 0n ? required : 0n, slots);
   return rate > BigInt(BASE_FEE) ? rate : BigInt(BASE_FEE);
 }
+
+/**
+ * Named failure counter for the `tx-pipeline/pipeline` module, incremented on
+ * each caught failure so operators can detect silent failure loops even while
+ * the process remains healthy.
+ */
+export const txPipelineFailureCounter = {
+  name: 'tx_pipeline_failures_total',
+  count: 0,
+  reset(): void {
+    this.count = 0;
+  },
+};
+
+function recordPipelineFailure(): void {
+  txPipelineFailureCounter.count += 1;
+}
+
 const FEE_RELATED_PATTERN = /TRY_AGAIN_LATER|insufficient.?fee|tx_insufficient_fee/i;
 const BAD_SEQ_PATTERN = /tx_bad_seq/i;
 
@@ -179,6 +197,7 @@ function hasBadSequenceResult(errorResult: unknown): boolean {
     const code = result?.result().switch() as unknown as { value?: unknown } | undefined;
     return code?.value === TX_BAD_SEQ_RESULT_CODE;
   } catch {
+    recordPipelineFailure();
     return false;
   }
 }
@@ -244,6 +263,7 @@ async function withRetry<T>(
     logger.debug('Pipeline stage succeeded', { stage, attempts: maxAttempts });
     return ok(data);
   } catch (e) {
+    recordPipelineFailure();
     if (!isTransient(e)) {
       // A terminal failure: surface the real error so callers can branch on
       // its code instead of parsing a retry wrapper.
@@ -402,6 +422,7 @@ export class TransactionPipeline {
       this.pipelineLogger.debug('Transaction assembled', { sourceAccount: params.sourceAccount });
       return ok(builder.build());
     } catch (e) {
+      recordPipelineFailure();
       this.pipelineLogger.error('Transaction assembly failed', {
         sourceAccount: params.sourceAccount,
         error: e,
@@ -605,6 +626,7 @@ export class TransactionPipeline {
       this.pipelineLogger.debug('Fee-bump transaction built', { baseFee });
       return ok(feeBump);
     } catch (e) {
+      recordPipelineFailure();
       this.pipelineLogger.error('Fee-bump transaction build failed', { error: e });
       return fail(TrustFlowError.feeBumpFailed('could not build fee-bump transaction', e));
     }
@@ -700,6 +722,7 @@ export class TransactionPipeline {
           return result;
         }
       } catch (e) {
+        recordPipelineFailure();
         this.pipelineLogger.warn(
           'Automatic fee bump failed; returning the latest submission result',
           {
@@ -744,6 +767,7 @@ export class TransactionPipeline {
       const baseline = floor > networkBaseFee ? floor : networkBaseFee;
       return (baseline * multiplierBps + 9_999n) / 10_000n;
     } catch (error) {
+      recordPipelineFailure();
       this.pipelineLogger.warn('Could not read fee stats for automatic fee bump', { error });
       return undefined;
     }
@@ -829,6 +853,7 @@ export class TransactionPipeline {
     try {
       options.onProgress(stage);
     } catch (error) {
+      recordPipelineFailure();
       this.pipelineLogger.warn('Progress callback failed', { error });
     }
   }
@@ -837,6 +862,7 @@ export class TransactionPipeline {
     try {
       await options.onFeeBump?.(event);
     } catch (error) {
+      recordPipelineFailure();
       // Notifications must not prevent an already signed recovery envelope from
       // being submitted.
       this.pipelineLogger.warn('Fee-bump notification handler failed', { error });
@@ -937,6 +963,7 @@ export class TransactionPipeline {
     try {
       this.resolveAccount(params.account);
     } catch (e) {
+      recordPipelineFailure();
       return fail(TrustFlowError.wrap(e));
     }
 
@@ -951,6 +978,7 @@ export class TransactionPipeline {
         params.queueTimeoutMs,
       );
     } catch (e) {
+      recordPipelineFailure();
       // Only the queue wait raises a TrustFlowError here; `execute` reports
       // expected failures through its result, so anything else is unexpected.
       if (e instanceof TrustFlowError && e.code === 'TIMEOUT') {

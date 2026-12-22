@@ -13,6 +13,7 @@ import {
   xdr,
 } from '@stellar/stellar-sdk';
 import { TransactionPipeline } from '../src/tx-pipeline';
+import { txPipelineFailureCounter } from '../src/tx-pipeline/pipeline';
 import { TrustFlowClient } from '../src/client';
 import { TrustFlowError } from '../src/errors';
 
@@ -1578,5 +1579,49 @@ describe('TransactionPipeline onProgress (#768)', () => {
     });
 
     expect(result.ok).toBe(true);
+  });
+});
+
+describe('TransactionPipeline failure counter (#1074)', () => {
+  beforeEach(() => {
+    txPipelineFailureCounter.reset();
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it('exposes a named counter starting at zero after reset', () => {
+    expect(txPipelineFailureCounter.name).toBe('tx_pipeline_failures_total');
+    expect(txPipelineFailureCounter.count).toBe(0);
+  });
+
+  it('increments the counter on caught assemble and buildFeeBump failures', async () => {
+    jest
+      .spyOn(rpc.Server.prototype, 'getAccount')
+      .mockRejectedValue(new Error('rpc unavailable'));
+
+    const pipeline = new TransactionPipeline(makeClient());
+    const assembleResult = await pipeline.assemble(
+      {
+        sourceAccount: Keypair.random().publicKey(),
+        operations: [new Contract(CONTRACT_ID).call('increment')],
+      },
+      { maxAttempts: 1, baseDelayMs: 1 },
+    );
+
+    expect(assembleResult.ok).toBe(false);
+    expect(txPipelineFailureCounter.count).toBe(1);
+
+    const sourceKeypair = Keypair.random();
+    const inner = buildUnsignedTx(sourceKeypair.publicKey());
+    inner.sign(sourceKeypair);
+    const bumpResult = pipeline.buildFeeBump(inner, {
+      feeSource: Keypair.random(),
+      baseFee: '1',
+    });
+
+    expect(bumpResult.ok).toBe(false);
+    expect(txPipelineFailureCounter.count).toBe(2);
   });
 });
